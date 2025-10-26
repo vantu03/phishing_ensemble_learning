@@ -10,21 +10,36 @@ class Train:
     def __init__(self):
         self.scaler = StandardScaler()
         self.model = None
-        self.feature_names = None
 
     def load_data(self):
         # Đọc dữ liệu
         df = pd.read_csv("dataset_phishing.csv")
+
+        #Sử lý dữ liệu thành dạng số
         df["status"] = df["status"].map({"legitimate": 0, "phishing": 1})
 
-        # Loại bỏ các cột không phải đặc trưng
-        drop_cols = ["url", "status"]
-        features = [col for col in df.columns if col not in drop_cols]
+        #Chọn đặc trưng cho huấn luyện
+        features = [
+            # 🔹 Đặc trưng URL (cấu trúc)
+            "length_url", "length_hostname", "nb_dots", "nb_hyphens", "nb_at",
+            "nb_qm", "nb_and", "nb_or", "nb_eq",
+            "nb_slash", "prefix_suffix", "tld_in_subdomain", "nb_subdomains",
+            "shortening_service",
+
+            # 🔹 Đặc trưng thống kê ký tự
+            "ratio_digits_url", "ratio_digits_host", "char_repeat",
+
+            # 🔹 Đặc trưng HTML / nội dung trang
+            "login_form", "submit_email", "iframe", "popup_window",
+            "empty_title", "domain_in_title",
+
+            # 🔹 Đặc trưng mạng & domain
+            "domain_age", "domain_registration_length", "dns_record", "google_index"
+        ]
 
         # Chia dữ liệu thành X (đặc trưng) và y (nhãn)
         X = df[features]
         y = df["status"]
-        self.feature_names = X.columns.tolist()
 
         print(f"Tổng số đặc trưng được sử dụng: {len(features)}")
         return X, y
@@ -60,7 +75,6 @@ class Train:
             data = {
                 "model": self.model,
                 "scaler": self.scaler,
-                "features": self.feature_names,
             }
             pickle.dump(data, f)
 

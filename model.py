@@ -1,7 +1,14 @@
+
 import re
-import pandas as pd
 import pickle
+from datetime import datetime
 from urllib.parse import urlparse
+
+import dns
+import requests
+import whois
+import pandas as pd
+from bs4 import BeautifulSoup
 
 class Model:
     def __init__(self):
@@ -10,18 +17,110 @@ class Model:
             data = pickle.load(f)
             self.scaler = data["scaler"]
             self.model = data["model"]
-            self.feature_names = data["features"]
 
-    def extract_features(self, url: str) -> pd.DataFrame:
+    def extract_features(self, url) -> pd.DataFrame:
+
+        #Kiểm tra xem url có giao thức http hay https chưa
+        if not url.startswith("http") and not url.startswith("https"):
+            url = "http://"+url
+
         parsed = urlparse(url)
         hostname = parsed.hostname or ""
-        path = parsed.path or ""
+        digits_url = sum(c.isdigit() for c in url)
+        digits_host = sum(c.isdigit() for c in hostname)
 
-        # Các đặc trưng khớp đúng thứ tự với dataset
+        login_form = 0
+        submit_email = 0
+        iframe = 0
+        popup_window = 0
+        empty_title = 0
+        domain_in_title = 0
+        domain_age = 0
+        domain_registration_length = 0
+
+        #Mở web từ url để lấy mã html
+        try:
+            resp = requests.get(
+                url=url,
+                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0"},
+            )
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+
+            forms = soup.find_all("form")
+            for form in forms:
+                if form.find("input", {"type": "password"}):
+                    login_form = 1
+                # submit_email: input type=email or mailto action
+                if form.find("input", {"type": "email"}) or (form.get("action") and "mailto:" in form.get("action")):
+                    submit_email = 1
+
+            # iframe
+            if soup.find("iframe"):
+                iframe = 1
+
+            # popup_window: tìm window.open trong script tags (heuristic)
+            scripts = soup.find_all("script")
+            for s in scripts:
+                if s.string and "window.open" in s.string:
+                    popup_window = 1
+                    break
+
+            # title checks
+            title_tag = soup.find("title")
+            if not title_tag or not title_tag.text.strip():
+                empty_title = 1
+            else:
+                title_text = title_tag.text.lower()
+                if hostname and hostname.split(".")[0].lower() in title_text:
+                    domain_in_title = 1
+
+        except Exception as e:
+            print(e)
+
+        try:
+            w = whois.whois(hostname)
+            creation = w.creation_date
+            expiration = w.expiration_date
+            if isinstance(creation, list):
+                creation = creation[0]
+            if isinstance(expiration, list):
+                expiration = expiration[0]
+
+            # Chuẩn hóa timezone về cùng loại
+            if creation and creation.tzinfo is not None:
+                creation = creation.replace(tzinfo=None)
+            if expiration and expiration.tzinfo is not None:
+                expiration = expiration.replace(tzinfo=None)
+
+            domain_age = (datetime.now() - creation).days if creation else 0
+            domain_registration_length = (expiration - creation).days if (creation and expiration) else 0
+            #print(w)
+        except Exception as e:
+            print(e)
+
+        try:
+            answers = dns.resolver.resolve(hostname, "A")
+            dns_record = 1 if answers else 0
+        except Exception as e:
+            dns_record = 0
+
+        try:
+            search_url = f"https://www.google.com/search?q=site:{hostname}"
+            r = requests.get(
+                search_url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0"}
+            )
+            google_index = 0 if "did not match any documents" in r.text else 1
+        except Exception as e:
+            print("Google index check failed:", e)
+            google_index = 0
+
+        #Đưa vào đặc trưng
         features = {
             "length_url": len(url),
             "length_hostname": len(hostname),
-            "ip": 1 if re.match(r"(\d{1,3}\.){3}\d{1,3}", hostname) else 0,
             "nb_dots": url.count("."),
             "nb_hyphens": url.count("-"),
             "nb_at": url.count("@"),
@@ -29,87 +128,30 @@ class Model:
             "nb_and": url.count("&"),
             "nb_or": url.count("|"),
             "nb_eq": url.count("="),
-            "nb_underscore": url.count("_"),
-            "nb_tilde": url.count("~"),
-            "nb_percent": url.count("%"),
             "nb_slash": url.count("/"),
-            "nb_star": url.count("*"),
-            "nb_colon": url.count(":"),
-            "nb_comma": url.count(","),
-            "nb_semicolumn": url.count(";"),
-            "nb_dollar": url.count("$"),
-            "nb_space": url.count(" "),
-            "nb_www": url.lower().count("www"),
-            "nb_com": url.lower().count(".com"),
-            "nb_dslash": url.count("//"),
-            "http_in_path": 1 if "http" in path.lower() else 0,
-            "https_token": 1 if "https" in path.lower() else 0,
-            "ratio_digits_url": sum(c.isdigit() for c in url) / len(url),
-            "ratio_digits_host": sum(c.isdigit() for c in hostname) / len(hostname) if hostname else 0,
-            "punycode": 1 if "xn--" in hostname else 0,
-            "port": 1 if parsed.port else 0,
-            "tld_in_path": 1 if re.search(r"\.(com|net|org|info|xyz|top|tk|io)", path) else 0,
-            "tld_in_subdomain": 1 if re.search(r"\.(com|net|org|info|xyz|top|tk|io)", hostname.split(".")[0]) else 0,
-            "abnormal_subdomain": 1 if len(hostname.split(".")) > 3 else 0,
-            "nb_subdomains": max(len(hostname.split(".")) - 2, 0),
             "prefix_suffix": 1 if "-" in hostname else 0,
-            "random_domain": 0,
-            "shortening_service": 1 if any(s in url for s in ["bit.ly", "tinyurl", "goo.gl", "t.co"]) else 0,
-            "path_extension": 1 if re.search(r"\.(php|html|exe|asp|js|txt|zip|rar)$", path) else 0,
-            "nb_redirection": 0,
-            "nb_external_redirection": 0,
-            "length_words_raw": len(re.findall(r"[A-Za-z0-9]+", url)),
-            "char_repeat": 0,
-            "shortest_words_raw": 0,
-            "longest_words_raw": 0,
-            "shortest_word_host": 0,
-            "shortest_word_path": 0,
-            "longest_word_host": 0,
-            "longest_word_path": 0,
-            "avg_words_raw": 0,
-            "avg_word_host": 0,
-            "avg_word_path": 0,
-            "phish_hints": 1 if any(k in url.lower() for k in ["login", "verify", "update", "secure", "account"]) else 0,
-            "domain_in_brand": 0,
-            "brand_in_subdomain": 0,
-            "brand_in_path": 0,
-            "suspecious_tld": 1 if hostname.endswith((".tk", ".xyz", ".top", ".gq", ".ml", ".cf")) else 0,
-            "statistical_report": 0,
-            "nb_hyperlinks": 0,
-            "ratio_intHyperlinks": 0,
-            "ratio_extHyperlinks": 0,
-            "ratio_nullHyperlinks": 0,
-            "nb_extCSS": 0,
-            "ratio_intRedirection": 0,
-            "ratio_extRedirection": 0,
-            "ratio_intErrors": 0,
-            "ratio_extErrors": 0,
-            "login_form": 0,
-            "external_favicon": 0,
-            "links_in_tags": 0,
-            "submit_email": 0,
-            "ratio_intMedia": 0,
-            "ratio_extMedia": 0,
-            "sfh": 0,
-            "iframe": 0,
-            "popup_window": 0,
-            "safe_anchor": 0,
-            "onmouseover": 0,
-            "right_clic": 0,
-            "empty_title": 0,
-            "domain_in_title": 0,
-            "domain_with_copyright": 0,
-            "whois_registered_domain": 1,
-            "domain_registration_length": 365,
-            "domain_age": 365,
-            "web_traffic": 5,
-            "dns_record": 1,
-            "google_index": 1,
-            "page_rank": 5,
+            "tld_in_subdomain": 1 if re.search(r"\.(com|net|org|info|biz)\.", hostname) else 0,
+            "nb_subdomains": len(hostname.split(".")) - 2 if len(hostname.split(".")) > 2 else 0,
+            "shortening_service": 1 if re.search(r"(bit\.ly|goo\.gl|t\.co|tinyurl\.com|ow\.ly|is\.gd|buff\.ly|adf\.ly)", url) else 0,
+            "ratio_digits_url": digits_url / len(url) if len(url) else 0,
+            "ratio_digits_host": digits_host / len(hostname) if len(hostname) else 0,
+            "char_repeat": 1 if re.search(r"(.)\1{2,}", url) else 0,
+            #kết quả html trả về
+            "login_form": login_form,
+            "submit_email": submit_email,
+            "iframe": iframe,
+            "popup_window": popup_window,
+            "empty_title": empty_title,
+            "domain_in_title": domain_in_title,
+            "domain_age": domain_age,
+            "domain_registration_length": domain_registration_length,
+            "dns_record": dns_record,
+            "google_index": google_index,
         }
 
+        print(features)
+
         df = pd.DataFrame([features])
-        df = df[self.feature_names]
         return df
 
     def predict_url(self, url: str):

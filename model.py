@@ -1,14 +1,14 @@
-
 import re
 import pickle
 from datetime import datetime
 from urllib.parse import urlparse
-
-import dns
+import dns.resolver
 import requests
 import whois
 import pandas as pd
 from bs4 import BeautifulSoup
+from googleapiclient.discovery import build
+
 
 class Model:
     def __init__(self):
@@ -21,13 +21,16 @@ class Model:
     def extract_features(self, url) -> pd.DataFrame:
 
         #Kiểm tra xem url có giao thức http hay https chưa
-        if not url.startswith("http") and not url.startswith("https"):
+        if not url.startswith("http") and not url.startswith("https") and url.count(".") > 0:
             url = "http://"+url
+        url = url.replace("%20", " ")
 
         parsed = urlparse(url)
         hostname = parsed.hostname or ""
+        path = parsed.path or ""
         digits_url = sum(c.isdigit() for c in url)
         digits_host = sum(c.isdigit() for c in hostname)
+        words = re.findall(r'[A-Za-z0-9]+', url)
 
         login_form = 0
         submit_email = 0
@@ -37,13 +40,23 @@ class Model:
         domain_in_title = 0
         domain_age = 0
         domain_registration_length = 0
+        dns_record = 0
+        google_index = 0
+        url2 = url
 
         #Mở web từ url để lấy mã html
         try:
             resp = requests.get(
                 url=url,
-                headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0"},
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                },
+                timeout=10,
+                allow_redirects=True
             )
+            url2 = resp.url
+            print(resp.text[:500])
             soup = BeautifulSoup(resp.text, "html.parser")
 
 
@@ -95,27 +108,24 @@ class Model:
 
             domain_age = (datetime.now() - creation).days if creation else 0
             domain_registration_length = (expiration - creation).days if (creation and expiration) else 0
-            #print(w)
+            print(w)
         except Exception as e:
-            print(e)
+            print("Lỗi lấy WHOIS: "+ str(e))
 
         try:
             answers = dns.resolver.resolve(hostname, "A")
-            dns_record = 1 if answers else 0
+            if answers:
+                dns_record = 1
         except Exception as e:
-            dns_record = 0
+            print("Lỗi lấy DNS: "+ str(e))
 
         try:
-            search_url = f"https://www.google.com/search?q=site:{hostname}"
-            r = requests.get(
-                search_url,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0"}
-            )
-            google_index = 0 if "did not match any documents" in r.text else 1
+            service = build("customsearch", "v1", developerKey="AIzaSyBe_cYARgvW8bXLqrRq4YUe2kHU_pnS1Kk")
+            res = service.cse().list(q=f"site:{hostname}", cx="818f7bc45d9ff418b", num=1).execute()
+            if "items" in res and len(res["items"]) > 0:
+                google_index = 1
         except Exception as e:
-            print("Google index check failed:", e)
-            google_index = 0
+            print("Lỗi Google API:", e)
 
         #Đưa vào đặc trưng
         features = {
@@ -128,14 +138,21 @@ class Model:
             "nb_and": url.count("&"),
             "nb_or": url.count("|"),
             "nb_eq": url.count("="),
+            "nb_percent": url.count("%"),
+            "nb_colon": url.count(":"),
+            "nb_comma": url.count(","),
+            "nb_space": url.count(" "),
             "nb_slash": url.count("/"),
+            "nb_www": url.count("www"),
+            "nb_com": url.count("com"),
+            "http_in_path": path.count("http"),
+            "https_token": 0 if url2.startswith("https://") else 1,
             "prefix_suffix": 1 if "-" in hostname else 0,
+            "longest_words_raw": max(len(w) for w in words) if words else 0,
             "tld_in_subdomain": 1 if re.search(r"\.(com|net|org|info|biz)\.", hostname) else 0,
-            "nb_subdomains": len(hostname.split(".")) - 2 if len(hostname.split(".")) > 2 else 0,
             "shortening_service": 1 if re.search(r"(bit\.ly|goo\.gl|t\.co|tinyurl\.com|ow\.ly|is\.gd|buff\.ly|adf\.ly)", url) else 0,
             "ratio_digits_url": digits_url / len(url) if len(url) else 0,
             "ratio_digits_host": digits_host / len(hostname) if len(hostname) else 0,
-            "char_repeat": 1 if re.search(r"(.)\1{2,}", url) else 0,
             #kết quả html trả về
             "login_form": login_form,
             "submit_email": submit_email,
@@ -150,11 +167,13 @@ class Model:
         }
 
         print(features)
+        print("URL: "+ url)
+        print("URL2: "+ url2)
 
         df = pd.DataFrame([features])
         return df
 
-    def predict_url(self, url: str):
+    def predict_url(self, url):
         features_df = self.extract_features(url)
         X_scaled = self.scaler.transform(features_df)
         pred = self.model.predict(X_scaled)[0]

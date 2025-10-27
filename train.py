@@ -20,21 +20,43 @@ class Train:
 
         #Chọn đặc trưng cho huấn luyện
         features = [
-            # 🔹 Đặc trưng URL (cấu trúc)
-            "length_url", "length_hostname", "nb_dots", "nb_hyphens", "nb_at",
-            "nb_qm", "nb_and", "nb_or", "nb_eq",
-            "nb_slash", "prefix_suffix", "tld_in_subdomain", "nb_subdomains",
+            "length_url",
+            "length_hostname",
+            "nb_dots",
+            "nb_hyphens",
+            "nb_at",
+            "nb_qm",
+            "nb_and",
+            "nb_or",
+            "nb_eq",
+            "nb_percent",
+            "nb_colon",
+            "nb_comma",
+            "nb_space",
+            "nb_slash",
+            "nb_www",
+            "nb_com",
+            "http_in_path",
+            "https_token",
+            "prefix_suffix",
+            "longest_words_raw",
+            "tld_in_subdomain",
             "shortening_service",
-
-            # 🔹 Đặc trưng thống kê ký tự
-            "ratio_digits_url", "ratio_digits_host", "char_repeat",
-
-            # 🔹 Đặc trưng HTML / nội dung trang
-            "login_form", "submit_email", "iframe", "popup_window",
-            "empty_title", "domain_in_title",
-
-            # 🔹 Đặc trưng mạng & domain
-            "domain_age", "domain_registration_length", "dns_record", "google_index"
+            #
+            "ratio_digits_url",
+            "ratio_digits_host",
+            #
+            "login_form",
+            "submit_email",
+            "iframe",
+            "popup_window",
+            "empty_title",
+            "domain_in_title",
+            #
+            "domain_age",
+            "domain_registration_length",
+            "dns_record",
+            "google_index"
         ]
 
         # Chia dữ liệu thành X (đặc trưng) và y (nhãn)

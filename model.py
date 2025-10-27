@@ -26,23 +26,33 @@ class Model:
             url = "http://"+url
         url = url.replace("%20", " ")
         messages = []
-
+        phish_keywords = [
+            "login", "signin", "verify", "bank", "account", "update", "confirm",
+            "secure", "ebayisapi", "webscr", "wp-admin", "authentication", "validate",
+            "password", "credential", "support", "invoice", "billing", "security", "submit"
+        ]
         parsed = urlparse(url)
         hostname = parsed.hostname or ""
         path = parsed.path or ""
         digits_url = sum(c.isdigit() for c in url)
         digits_host = sum(c.isdigit() for c in hostname)
         words = re.findall(r'[A-Za-z0-9]+', url)
+        words_path = re.findall(r'[A-Za-z0-9]+', path)
 
+        nb_hyperlinks = 0
+        nb_internal_links = 0
+        nb_external_links = 0
         login_form = 0
         submit_email = 0
         iframe = 0
         popup_window = 0
+        safe_anchor = 0
         empty_title = 0
         domain_in_title = 0
         dns_record = 0
         google_index = 0
         final_url = url
+        nb_redirection = 0
 
         #Mở web từ url để lấy mã html
         try:
@@ -55,9 +65,33 @@ class Model:
                 timeout=10,
                 allow_redirects=True
             )
+
+            nb_redirection = len(resp.history) - 1
             final_url = resp.url
             soup = BeautifulSoup(resp.text, "html.parser")
 
+            links = soup.find_all("a", href=True)
+            nb_hyperlinks = len(links)
+
+            for a in links:
+                href = a["href"].strip()
+                # Bỏ qua anchor hoặc mailto
+                if href.startswith("#") or href.startswith("mailto:"):
+                    continue
+
+                # Parse domain của link
+                parsed_href = urlparse(href)
+                link_domain = parsed_href.hostname
+
+                # Link nội bộ (cùng domain hoặc không có domain rõ ràng)
+                if not link_domain or hostname in link_domain:
+                    nb_internal_links += 1
+                else:
+                    nb_external_links += 1
+
+            # Tính tỉ lệ
+            ratio_intHyperlinks = nb_internal_links / nb_hyperlinks if nb_hyperlinks else 0
+            ratio_extHyperlinks = nb_external_links / nb_hyperlinks if nb_hyperlinks else 0
 
             forms = soup.find_all("form")
             for form in forms:
@@ -81,6 +115,19 @@ class Model:
                     popup_window = 1
                     break
 
+            for a in links:
+                href = a["href"].strip().lower()
+                text = (a.get_text() or "").strip().lower()
+
+                if not href or href.startswith("#") or href.startswith("javascript:"):
+                    continue
+
+                # Nếu text chứa domain thật hoặc trùng một phần href
+                if hostname in href or text in href or href in text:
+                    safe_anchor += 1
+
+            safe_anchor = (safe_anchor / nb_hyperlinks) * 100 if nb_hyperlinks else 0
+
             # title checks
             title_tag = soup.find("title")
             if not title_tag or not title_tag.text.strip():
@@ -89,6 +136,8 @@ class Model:
                 title_text = title_tag.text.lower()
                 if hostname and hostname.split(".")[0].lower() in title_text:
                     domain_in_title = 1
+
+
 
         except Exception as e:
             return {
@@ -153,9 +202,15 @@ class Model:
             "nb_www": url.count("www"),
             "nb_com": url.count("com"),
             "http_in_path": path.count("http"),
+            "nb_hyperlinks": nb_hyperlinks,
+            "ratio_intHyperlinks": ratio_intHyperlinks,
+            "ratio_extHyperlinks": ratio_extHyperlinks,
             "https_token": 0 if final_url.startswith("https://") else 1,
             "prefix_suffix": 1 if "-" in hostname else 0,
+            "nb_redirection": nb_redirection,
             "longest_words_raw": max(len(w) for w in words) if words else 0,
+            "longest_word_path": max(len(w) for w in words_path) if words_path else 0,
+            "phish_hints": sum(1 for kw in phish_keywords if kw in url.lower()),
             "tld_in_subdomain": 1 if re.search(r"\.(com|net|org|info|biz)\.", hostname) else 0,
             "shortening_service": 1 if re.search(r"(bit\.ly|goo\.gl|t\.co|tinyurl\.com|ow\.ly|is\.gd|buff\.ly|adf\.ly)", url) else 0,
             "ratio_digits_url": digits_url / len(url) if len(url) else 0,
@@ -165,6 +220,7 @@ class Model:
             "submit_email": submit_email,
             "iframe": iframe,
             "popup_window": popup_window,
+            "safe_anchor": safe_anchor,
             "empty_title": empty_title,
             "domain_in_title": domain_in_title,
             "domain_age": domain_age,

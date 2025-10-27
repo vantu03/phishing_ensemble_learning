@@ -38,9 +38,15 @@ class Train:
             "nb_www",
             "nb_com",
             "http_in_path",
+            "nb_hyperlinks",
+            "ratio_intHyperlinks",
+            "ratio_extHyperlinks",
             "https_token",
             "prefix_suffix",
+            "nb_redirection",
             "longest_words_raw",
+            "longest_word_path",
+            "phish_hints",
             "tld_in_subdomain",
             "shortening_service",
             #
@@ -51,6 +57,7 @@ class Train:
             "submit_email",
             "iframe",
             "popup_window",
+            "safe_anchor",
             "empty_title",
             "domain_in_title",
             #

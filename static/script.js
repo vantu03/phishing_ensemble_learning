@@ -75,42 +75,19 @@ document.addEventListener("DOMContentLoaded", () => {
         const predDiv = document.createElement("div");
         predDiv.className = "flex items-center mt-3 space-x-2";
 
-        const icon = createHeroicon(data.pred === 1 ? "exclamation-triangle" : "shield-check");
-        icon.classList.add(data.pred === 1 ? "text-red-600" : "text-green-600");
-        predDiv.appendChild(icon);
-
         const text = document.createElement("span");
-        text.textContent = data.pred === 1 ? "Trang có thể là giả mạo" : "Trang web an toàn";
+        text.textContent = data.pred === 1 ? "Trang web có thể là giả mạo" : "Trang web có vẻ an toàn";
         text.className = data.pred === 1 ? "text-red-600 font-semibold" : "text-green-600 font-semibold";
         predDiv.appendChild(text);
 
         resultContent.appendChild(predDiv);
 
-        addLine("Xác suất (phishing):", (data.prob * 100).toFixed(2) + "%");
+        addLine("Rủi ro:", (parseInt(data.prob * 10) + "/10"));
+        addLine("Tỉ lệ:", (data.prob).toFixed(2));
 
         const hr = document.createElement("hr");
         hr.className = "my-3";
         resultContent.appendChild(hr);
-
-        // Đặc trưng phân tích
-        const featuresTitle = document.createElement("h3");
-        featuresTitle.textContent = "Đặc trưng phân tích:";
-        featuresTitle.className = "text-indigo-600 font-semibold mt-3";
-        resultContent.appendChild(featuresTitle);
-
-        const ul = document.createElement("ul");
-        ul.className = "list-disc list-inside text-sm text-gray-700 mt-2";
-
-        for (const [key, value] of Object.entries(data.features)) {
-            const li = document.createElement("li");
-            li.textContent = `${key}: ${value}`;
-            if (typeof value === "number" && value === 1 && key !== "dns_record" && key !== "google_index") {
-                li.classList.add("text-red-500", "font-semibold");
-            }
-            ul.appendChild(li);
-        }
-
-        resultContent.appendChild(ul);
 
         // Thông báo / cảnh báo
         if (data.messages && data.messages.length > 0) {
@@ -134,6 +111,26 @@ document.addEventListener("DOMContentLoaded", () => {
 
             resultContent.appendChild(msgList);
         }
+
+        // Đặc trưng phân tích
+        const featuresTitle = document.createElement("h3");
+        featuresTitle.textContent = "Đặc trưng phân tích:";
+        featuresTitle.className = "text-indigo-600 font-semibold mt-3";
+        resultContent.appendChild(featuresTitle);
+
+        const ul = document.createElement("ul");
+        ul.className = "list-disc list-inside text-sm text-gray-700 mt-2";
+
+        for (const [key, value] of Object.entries(data.features)) {
+            const li = document.createElement("li");
+            li.textContent = `${key}: ${value}`;
+            if (typeof value === "number" && value === 1 && key !== "dns_record" && key !== "google_index") {
+                li.classList.add("text-red-500", "font-semibold");
+            }
+            ul.appendChild(li);
+        }
+
+        resultContent.appendChild(ul);
 
         resultBox.classList.remove("hidden");
     }

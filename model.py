@@ -17,6 +17,7 @@ class Model:
             data = pickle.load(f)
             self.scaler = data["scaler"]
             self.model = data["model"]
+            self.mean_features = data["mean_features"]
 
     def complate(self, url):
 
@@ -39,8 +40,6 @@ class Model:
         popup_window = 0
         empty_title = 0
         domain_in_title = 0
-        domain_age = 0
-        domain_registration_length = 0
         dns_record = 0
         google_index = 0
         final_url = url
@@ -62,10 +61,13 @@ class Model:
 
             forms = soup.find_all("form")
             for form in forms:
-                if form.find("input", {"type": "password"}):
+                has_password = bool(form.find("input", {"type": "password"}))
+                has_email = bool(form.find("input", {"type": "email"}))
+                has_mailto = form.get("action") and "mailto:" in form.get("action")
+
+                if has_password:
                     login_form = 1
-                # submit_email: input type=email or mailto action
-                if form.find("input", {"type": "email"}) or (form.get("action") and "mailto:" in form.get("action")):
+                if (has_email and not has_password) or has_mailto:
                     submit_email = 1
 
             # iframe
@@ -113,6 +115,8 @@ class Model:
             domain_age = (datetime.now() - creation).days if creation else 0
             domain_registration_length = (expiration - creation).days if (creation and expiration) else 0
         except Exception as e:
+            domain_age = int(self.mean_features["domain_age"])
+            domain_registration_length = int(self.mean_features["domain_registration_length"])
             messages.append("Lỗi lấy WHOIS: "+ str(e))
 
         try:

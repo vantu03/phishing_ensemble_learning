@@ -10,6 +10,7 @@ class Train:
     def __init__(self):
         self.scaler = StandardScaler()
         self.model = None
+        self.mean_features = None
 
     def load_data(self):
         # Đọc dữ liệu
@@ -63,6 +64,8 @@ class Train:
         X = df[features]
         y = df["status"]
 
+        self.mean_features = df[features].mean().to_dict()
+
         print(f"Tổng số đặc trưng được sử dụng: {len(features)}")
         return X, y
 
@@ -89,6 +92,18 @@ class Train:
             ("gb", gb)
         ], voting="soft")
 
+        models = {
+            "Logistic Regression": log_reg,
+            "Random Forest": rf,
+            "Gradient Boosting": gb
+        }
+
+        for name, model in models.items():
+            model.fit(X_train, y_train)
+            y_pred = model.predict(X_test)
+            acc = accuracy_score(y_test, y_pred)
+            print(f"{name}: {acc:.4f}")
+
         # Huấn luyện
         ensemble.fit(X_train, y_train)
         self.model = ensemble
@@ -97,10 +112,9 @@ class Train:
             data = {
                 "model": self.model,
                 "scaler": self.scaler,
+                "mean_features": self.mean_features,
             }
             pickle.dump(data, f)
-
-        return ensemble
 
     def evaluate(self, X_test, y_test):
         y_pred = self.model.predict(X_test)

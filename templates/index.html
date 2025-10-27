@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phát hiện Web Giả Mạo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 to-gray-100 min-h-screen flex items-center justify-center font-sans">
+
+    <div class="bg-white shadow-2xl rounded-2xl p-8 w-full max-w-lg">
+        <!-- Tiêu đề -->
+        <div class="flex items-center justify-center mb-6">
+            <i data-lucide="shield-alert" class="text-indigo-600 w-8 h-8 mr-2"></i>
+            <h1 class="text-2xl font-bold text-indigo-700">Phát hiện Website Giả Mạo</h1>
+        </div>
+
+        <p class="text-gray-500 text-center mb-8">
+            Nhập địa chỉ website để kiểm tra mức độ an toàn.
+        </p>
+
+        <!-- Form -->
+        <form id="check-form" class="space-y-4">
+            <div>
+                <label for="url" class="block text-gray-700 font-medium mb-2">🔗 Nhập URL:</label>
+                <div class="flex">
+                    <input type="text" id="url" name="url" placeholder="Ví dụ: https://nhandan.vn"
+                        class="flex-1 border border-gray-300 rounded-l-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition">
+                    <button type="submit"
+                        class="bg-indigo-600 text-white px-5 rounded-r-lg hover:bg-indigo-700 transition flex items-center">
+                        <i data-lucide="search" class="w-5 h-5 mr-1"></i>Kiểm tra
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <!-- Loading -->
+        <div id="loading" class="hidden mt-8 text-center text-gray-500">
+            <i data-lucide="loader-2" class="w-6 h-6 inline-block text-indigo-600 animate-spin mr-2"></i>
+            Đang kiểm tra trang web...
+        </div>
+
+        <!-- Kết quả -->
+        <div id="result-box" class="hidden mt-8 border-t pt-6">
+            <h2 class="text-lg font-semibold mb-3 flex items-center text-gray-700">
+                <i data-lucide="info" class="w-5 h-5 mr-2 text-indigo-500"></i>
+                Kết quả kiểm tra:
+            </h2>
+            <div id="result-content" class="text-gray-800 space-y-2">
+                <!-- JS sẽ chèn kết quả -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Kích hoạt icon -->
+    <script>lucide.createIcons();</script>
+
+    <!-- JS xử lý -->
+    <script src="/static/script.js"></script>
+</body>
+</html>

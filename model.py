@@ -18,12 +18,13 @@ class Model:
             self.scaler = data["scaler"]
             self.model = data["model"]
 
-    def extract_features(self, url) -> pd.DataFrame:
+    def complate(self, url):
 
         #Kiểm tra xem url có giao thức http hay https chưa
         if not url.startswith("http") and not url.startswith("https") and url.count(".") > 0:
             url = "http://"+url
         url = url.replace("%20", " ")
+        messages = []
 
         parsed = urlparse(url)
         hostname = parsed.hostname or ""
@@ -42,7 +43,7 @@ class Model:
         domain_registration_length = 0
         dns_record = 0
         google_index = 0
-        url2 = url
+        final_url = url
 
         #Mở web từ url để lấy mã html
         try:
@@ -55,8 +56,7 @@ class Model:
                 timeout=10,
                 allow_redirects=True
             )
-            url2 = resp.url
-            print(resp.text[:500])
+            final_url = resp.url
             soup = BeautifulSoup(resp.text, "html.parser")
 
 
@@ -89,7 +89,11 @@ class Model:
                     domain_in_title = 1
 
         except Exception as e:
-            print(e)
+            return {
+                "url": url,
+                "status": 0,
+                "message": "Đường dẫn không tồn tại\n"+ str(e),
+            }
 
         try:
             w = whois.whois(hostname)
@@ -108,16 +112,15 @@ class Model:
 
             domain_age = (datetime.now() - creation).days if creation else 0
             domain_registration_length = (expiration - creation).days if (creation and expiration) else 0
-            print(w)
         except Exception as e:
-            print("Lỗi lấy WHOIS: "+ str(e))
+            messages.append("Lỗi lấy WHOIS: "+ str(e))
 
         try:
             answers = dns.resolver.resolve(hostname, "A")
             if answers:
                 dns_record = 1
         except Exception as e:
-            print("Lỗi lấy DNS: "+ str(e))
+            messages.append("Lỗi lấy DNS: "+ str(e))
 
         try:
             service = build("customsearch", "v1", developerKey="AIzaSyBe_cYARgvW8bXLqrRq4YUe2kHU_pnS1Kk")
@@ -125,7 +128,7 @@ class Model:
             if "items" in res and len(res["items"]) > 0:
                 google_index = 1
         except Exception as e:
-            print("Lỗi Google API:", e)
+            messages.append("Lỗi Google API:"+ str(e))
 
         #Đưa vào đặc trưng
         features = {
@@ -146,7 +149,7 @@ class Model:
             "nb_www": url.count("www"),
             "nb_com": url.count("com"),
             "http_in_path": path.count("http"),
-            "https_token": 0 if url2.startswith("https://") else 1,
+            "https_token": 0 if final_url.startswith("https://") else 1,
             "prefix_suffix": 1 if "-" in hostname else 0,
             "longest_words_raw": max(len(w) for w in words) if words else 0,
             "tld_in_subdomain": 1 if re.search(r"\.(com|net|org|info|biz)\.", hostname) else 0,
@@ -166,30 +169,17 @@ class Model:
             "google_index": google_index,
         }
 
-        print(features)
-        print("URL: "+ url)
-        print("URL2: "+ url2)
-
         df = pd.DataFrame([features])
-        return df
 
-    def predict_url(self, url):
-        features_df = self.extract_features(url)
-        X_scaled = self.scaler.transform(features_df)
+        X_scaled = self.scaler.transform(df)
         pred = self.model.predict(X_scaled)[0]
         prob = self.model.predict_proba(X_scaled)[0][1]
-
-        print(f"\n🔍 URL: {url}")
-        print(f"👉 Kết quả dự đoán: {'Phishing ⚠️' if pred == 1 else 'Legitimate ✅'}")
-        print(f"🔢 Xác suất phishing: {prob:.2f}")
-
-        return {"url": url, "prediction": int(pred), "probability_phishing": float(prob)}
-
-
-if __name__ == "__main__":
-    model = Model()
-    while True:
-        url = input("\nNhập URL cần kiểm tra (hoặc 'exit' để thoát): ").strip()
-        if url.lower() == "exit":
-            break
-        model.predict_url(url)
+        return {
+            "url": url,
+            "status": 1,
+            "final_url": final_url,
+            "pred": int(pred),
+            "prob": float(prob),
+            "features": features,
+            "messages": messages
+        }
